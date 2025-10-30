@@ -14,42 +14,6 @@ class RecipeExtractor {
   init() {
     this.extractBtn.addEventListener("click", () => this.extractRecipe());
     this.copyBtn.addEventListener("click", () => this.copyToClipboard());
-
-    // Check if there's a pending recipe from context menu
-    this.checkPendingRecipe();
-  }
-
-  async checkPendingRecipe() {
-    try {
-      const response = await chrome.runtime.sendMessage({
-        action: "getPendingRecipe",
-      });
-
-      console.log("Pending recipe response:", response);
-
-      if (response && response.success && response.data) {
-        // Auto-extract the pending recipe
-        this.extractBtn.disabled = true;
-        this.showStatus(
-          "Processing selected text from context menu...",
-          "loading",
-        );
-
-        try {
-          const processedRecipe = await this.processWithAI(response.data.text);
-          this.hideStatus();
-          this.showOutput(processedRecipe);
-        } catch (error) {
-          console.error("Error processing pending recipe:", error);
-          this.showStatus(`Error: ${error.message}`, "error");
-        } finally {
-          this.extractBtn.disabled = false;
-        }
-      }
-    } catch (error) {
-      // No pending recipe, that's fine
-      console.log("No pending recipe from context menu:", error);
-    }
   }
 
   showStatus(message, type = "loading") {
@@ -178,8 +142,14 @@ OUTPUT FORMAT:
 
 INGREDIENT TABLE RULES:
 - Parse each ingredient line to separate the amount from the ingredient name
-- First column (Amount) should have: "2 cups", "1 tbsp", "3 cloves", etc.
-- Second column (Ingredient) should have: "flour", "butter", "garlic", etc.
+- First column (Amount) should have quantities and units: "2 cups", "1 tbsp", "3 cloves", "1/2", "1/4 tsp", etc.
+- Second column (Ingredient) should have the ingredient description: "flour", "butter", "garlic minced", "medium carrot diced", etc.
+- Convert fraction symbols (½, ¼, ¾) to their numeric equivalents (1/2, 1/4, 3/4)
+- Articles like "a", "an", "the" belong with the ingredient, not the amount
+- Examples:
+  * "½ a medium carrot diced" → Amount: "1/2" | Ingredient: "medium carrot diced"
+  * "2 cups flour" → Amount: "2 cups" | Ingredient: "flour"
+  * "a pinch of salt" → Amount: "1 pinch" | Ingredient: "salt"
 - If amount is unclear, put "-" in Amount column and full text in Ingredient column
 
 If no actual recipe is found, respond with: "No recipe found in the provided content."`,
@@ -327,27 +297,56 @@ If no actual recipe is found, respond with: "No recipe found in the provided con
   }
 
   parseIngredient(ingredientLine) {
+    // Convert fraction symbols to numeric fractions
+    let normalized = ingredientLine
+      .replace(/½/g, "1/2")
+      .replace(/⅓/g, "1/3")
+      .replace(/⅔/g, "2/3")
+      .replace(/¼/g, "1/4")
+      .replace(/¾/g, "3/4")
+      .replace(/⅛/g, "1/8")
+      .replace(/⅜/g, "3/8")
+      .replace(/⅝/g, "5/8")
+      .replace(/⅞/g, "7/8");
+
     // Try to separate amount from ingredient
     // Pattern: quantity unit ingredient
-    const match = ingredientLine.match(
+    const match = normalized.match(
       /^([\d\/\.\s]+(?:cup|cups|tsp|tbsp|tablespoon|teaspoon|pound|lb|oz|ounce|gram|g|kg|ml|liter|l|clove|cloves|inch|piece|can|package)s?)\s+(.+)$/i,
     );
 
     if (match) {
+      let ingredient = match[2].trim();
+      // Remove leading articles
+      ingredient = ingredient.replace(/^(a|an|the)\s+/i, "");
       return {
         amount: match[1].trim(),
-        ingredient: match[2].trim(),
+        ingredient: ingredient,
       };
     }
 
-    // Try simpler pattern: number followed by ingredient
-    const simpleMatch = ingredientLine.match(
+    // Try simpler pattern: number/fraction followed by ingredient
+    const simpleMatch = normalized.match(
       /^([\d\/\.\s]+(?:to\s+[\d\/\.\s]+)?)\s+(.+)$/,
     );
     if (simpleMatch && simpleMatch[1].length < 15) {
+      let ingredient = simpleMatch[2].trim();
+      // Remove leading articles
+      ingredient = ingredient.replace(/^(a|an|the)\s+/i, "");
       return {
         amount: simpleMatch[1].trim(),
-        ingredient: simpleMatch[2].trim(),
+        ingredient: ingredient,
+      };
+    }
+
+    // Handle "a pinch", "a dash", etc.
+    const articleMatch = normalized.match(
+      /^(a|an)\s+(pinch|dash|handful|sprig|bunch)\s+(?:of\s+)?(.+)$/i,
+    );
+    if (articleMatch) {
+      return {
+        amount: `1 ${articleMatch[2]}`,
+        ingredient: articleMatch[3].trim(),
       };
     }
 

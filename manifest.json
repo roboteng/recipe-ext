@@ -3,17 +3,8 @@
   "name": "Recipe Extractor",
   "version": "1.0.0",
   "description": "Extract recipes from web pages and format them as markdown tables",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "contextMenus",
-    "storage",
-    "aiLanguageModelOriginTrial"
-  ],
+  "permissions": ["activeTab", "scripting", "aiLanguageModelOriginTrial"],
   "trial_tokens": ["YOUR_TRIAL_TOKEN_HERE"],
-  "background": {
-    "service_worker": "background.js"
-  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
