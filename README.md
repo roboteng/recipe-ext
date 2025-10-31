@@ -2,10 +2,34 @@
 
 A Chrome extension that extracts recipe information from web pages and formats it as markdown using AI. Supports multiple LLM providers including DeepSeek, OpenAI, Anthropic Claude, and Chrome's built-in AI.
 
+## Example Output
+From:  https://easyfamilyrecipes.com/crock-pot-tuscan-chicken/
+
+### Crock Pot Tuscan Chicken
+
+#### Ingredients
+| Amount | Ingredient |
+|--------|------------|
+| 3 lbs | chicken breast (boneless, skinless) |
+| 6 cloves | garlic (pressed) |
+| 1 tsp | salt |
+| 1/2 tsp | black pepper |
+| 14 oz can | artichoke hearts (drained and quartered) |
+| 8 oz jar | sun dried tomatoes packed in oil (with herbs) |
+| 8 oz | baby spinach |
+| 1 | onion (diced) |
+
+#### Instructions
+1. Lay the chicken breast (3 lbs) in the crock pot and season with salt (1 tsp), pepper (1/2 tsp) and pressed garlic (6 cloves).
+2. On top of the chicken combine the sun dried tomatoes (8 oz jar with oil and herbs), artichoke hearts (14 oz can), and onion (1).
+3. Cook on high for 2.5-3 hours, or low for 3.5-4 hours.
+4. Once the chicken is cooked through (165˚F internal temp) open the crock pot and add the spinach (8 oz) on top. Leave the lid closed for 5-10 minutes to let the spinach wilt. Then stir it into the toppings.
+5. Serve hot either as whole chicken breasts with the toppings, or shredded and mixed with the toppings. Enjoy!
+
 ## Features
 
 - **Multiple LLM Providers**: Choose from DeepSeek (default), OpenAI GPT-4o-mini, Anthropic Claude, or Chrome Built-in AI
-- **Smart Content Extraction**: 
+- **Smart Content Extraction**:
   - Prioritizes user text selection for precise extraction
   - Detects and parses JSON-LD Recipe structured data
   - Targets common recipe plugin formats
