@@ -1,0 +1,186 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <style>
+            body {
+                width: 500px;
+                padding: 20px;
+                font-family:
+                    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                    sans-serif;
+                margin: 0;
+            }
+
+            .header {
+                text-align: center;
+                margin-bottom: 30px;
+            }
+
+            .header h1 {
+                margin: 0 0 10px 0;
+                font-size: 24px;
+                color: #333;
+            }
+
+            .section {
+                margin-bottom: 30px;
+            }
+
+            label {
+                display: block;
+                margin-bottom: 8px;
+                font-weight: 600;
+                color: #555;
+            }
+
+            input[type="text"],
+            input[type="password"] {
+                width: 100%;
+                padding: 10px;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                font-size: 14px;
+                box-sizing: border-box;
+            }
+
+            .help-text {
+                font-size: 12px;
+                color: #666;
+                margin-top: 5px;
+            }
+
+            .help-text a {
+                color: #4285f4;
+                text-decoration: none;
+            }
+
+            .help-text a:hover {
+                text-decoration: underline;
+            }
+
+            .save-btn {
+                background: #4285f4;
+                color: white;
+                border: none;
+                padding: 12px 24px;
+                border-radius: 4px;
+                cursor: pointer;
+                width: 100%;
+                font-size: 14px;
+                font-weight: 600;
+            }
+
+            .save-btn:hover {
+                background: #3367d6;
+            }
+
+            .save-btn:disabled {
+                background: #ccc;
+                cursor: not-allowed;
+            }
+
+            .status {
+                padding: 10px;
+                margin-top: 15px;
+                border-radius: 4px;
+                font-size: 13px;
+                text-align: center;
+            }
+
+            .status.success {
+                background: #e8f5e8;
+                color: #2e7d32;
+            }
+
+            .status.error {
+                background: #ffebee;
+                color: #c62828;
+            }
+
+            .hidden {
+                display: none;
+            }
+
+            .provider-select {
+                margin-bottom: 20px;
+            }
+
+            select {
+                width: 100%;
+                padding: 10px;
+                border: 1px solid #ddd;
+                border-radius: 4px;
+                font-size: 14px;
+                box-sizing: border-box;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="header">
+            <h1>🍳 Recipe Extractor Settings</h1>
+        </div>
+
+        <div class="section">
+            <label for="provider">LLM Provider</label>
+            <select id="provider" class="provider-select">
+                <option value="deepseek">DeepSeek (deepseek-chat)</option>
+                <option value="openai">OpenAI (GPT-4o-mini)</option>
+                <option value="anthropic">Anthropic (Claude)</option>
+                <option value="chrome-builtin">
+                    Chrome Built-in AI (Gemini Nano)
+                </option>
+            </select>
+            <div class="help-text">
+                Choose which AI model to use for recipe extraction
+            </div>
+        </div>
+
+        <div class="section" id="deepseek-section">
+            <label for="deepseekApiKey">DeepSeek API Key</label>
+            <input type="password" id="deepseekApiKey" placeholder="sk-..." />
+            <div class="help-text">
+                Get your API key from
+                <a href="https://platform.deepseek.com/" target="_blank"
+                    >platform.deepseek.com</a
+                >
+            </div>
+        </div>
+
+        <div class="section" id="openai-section">
+            <label for="openaiApiKey">OpenAI API Key</label>
+            <input
+                type="password"
+                id="openaiApiKey"
+                placeholder="sk-proj-..."
+            />
+            <div class="help-text">
+                Get your API key from
+                <a href="https://platform.openai.com/api-keys" target="_blank"
+                    >platform.openai.com/api-keys</a
+                >
+            </div>
+        </div>
+
+        <div class="section" id="anthropic-section">
+            <label for="anthropicApiKey">Anthropic API Key</label>
+            <input
+                type="password"
+                id="anthropicApiKey"
+                placeholder="sk-ant-..."
+            />
+            <div class="help-text">
+                Get your API key from
+                <a href="https://console.anthropic.com/" target="_blank"
+                    >console.anthropic.com</a
+                >
+            </div>
+        </div>
+
+        <button id="saveBtn" class="save-btn">Save Settings</button>
+
+        <div id="status" class="status hidden"></div>
+
+        <script src="settings.js"></script>
+    </body>
+</html>

@@ -14,6 +14,15 @@ class RecipeExtractor {
   init() {
     this.extractBtn.addEventListener("click", () => this.extractRecipe());
     this.copyBtn.addEventListener("click", () => this.copyToClipboard());
+
+    // Settings link
+    const settingsLink = document.getElementById("settingsLink");
+    if (settingsLink) {
+      settingsLink.addEventListener("click", (e) => {
+        e.preventDefault();
+        chrome.runtime.openOptionsPage();
+      });
+    }
   }
 
   showStatus(message, type = "loading") {
@@ -109,60 +118,47 @@ class RecipeExtractor {
 
   async processWithAI(content) {
     try {
-      // Check if Prompt API is available
-      if (!window.ai || !window.ai.languageModel) {
-        throw new Error(
-          "Chrome Prompt API not available. Make sure you have the latest Chrome version and the feature is enabled.",
-        );
-      }
+      console.log("=== Starting recipe extraction ===");
 
-      // Create language model session
-      const session = await window.ai.languageModel.create({
-        systemPrompt: `You are a recipe extraction assistant. Your task is to extract ONLY the core recipe information and format it cleanly as markdown.
+      const systemPrompt = `You are a recipe extraction assistant. Extract the recipe and format it as clean markdown.
 
-CRITICAL RULES:
-- Ignore ALL website UI elements (buttons, links, navigation, social media, comments, ads)
-- Ignore cooking tips, substitutions, FAQs, and related recipes
-- Extract ONLY: recipe title, ingredients list, and step-by-step instructions
-- If the content is pre-formatted with "RECIPE TITLE:", "INGREDIENTS:", "INSTRUCTIONS:", use that structure directly
-
-OUTPUT FORMAT:
-# [Recipe Title]
+FORMAT:
+# Recipe Title
 
 ## Ingredients
 | Amount | Ingredient |
 |--------|------------|
-| quantity and unit | ingredient name |
-| quantity and unit | ingredient name |
+| 2 cups | flour |
+| 1 tsp | salt |
 
 ## Instructions
-1. First step (be specific and clear)
-2. Second step (be specific and clear)
-3. Continue...
+1. Mix flour (2 cups) with salt (1 tsp) in a bowl
+2. Add water and stir until combined
 
-INGREDIENT TABLE RULES:
-- Parse each ingredient line to separate the amount from the ingredient name
-- First column (Amount) should have quantities and units: "2 cups", "1 tbsp", "3 cloves", "1/2", "1/4 tsp", etc.
-- Second column (Ingredient) should have the ingredient description: "flour", "butter", "garlic minced", "medium carrot diced", etc.
-- Convert fraction symbols (½, ¼, ¾) to their numeric equivalents (1/2, 1/4, 3/4)
-- Articles like "a", "an", "the" belong with the ingredient, not the amount
-- Examples:
-  * "½ a medium carrot diced" → Amount: "1/2" | Ingredient: "medium carrot diced"
-  * "2 cups flour" → Amount: "2 cups" | Ingredient: "flour"
-  * "a pinch of salt" → Amount: "1 pinch" | Ingredient: "salt"
-- If amount is unclear, put "-" in Amount column and full text in Ingredient column
+RULES:
+- Extract ONLY the recipe (ignore ads, comments, tips, navigation)
+- Convert fraction symbols (½ → 1/2, ¼ → 1/4, etc.)
+- In instructions, add ingredient amounts in parentheses after each mention
+- Example: "Season chicken with salt and pepper" → "Season chicken (2 lbs) with salt (1 tsp) and pepper (1/2 tsp)"
+- If no recipe found, return: "No recipe found in the provided content."`;
 
-If no actual recipe is found, respond with: "No recipe found in the provided content."`,
-      });
+      const userPrompt = `Extract the recipe from this content:\n\n${content}`;
 
-      const result = await session.prompt(
-        `Extract the recipe from this content:\n\n${content}`,
+      console.log(
+        "Sending content to AI (first 500 chars):",
+        content.substring(0, 500),
       );
 
-      // Clean up session
-      session.destroy();
+      const result = await callLLM(systemPrompt, userPrompt);
 
-      return result || "No recipe could be extracted from this page.";
+      console.log("=== AI Response ===");
+      console.log("Result length:", result?.length);
+
+      if (!result) {
+        throw new Error("No response from AI");
+      }
+
+      return result;
     } catch (error) {
       console.error("AI processing error:", error);
 
@@ -172,240 +168,9 @@ If no actual recipe is found, respond with: "No recipe found in the provided con
   }
 
   fallbackProcessing(content) {
-    // Smarter fallback if AI is not available
-
-    // Check if content is pre-formatted from structured data
-    if (content.includes("RECIPE TITLE:") && content.includes("INGREDIENTS:")) {
-      return this.parsePreformattedRecipe(content);
-    }
-
-    const lines = content.split("\n").filter((line) => line.trim().length > 0);
-
-    // Extract title (usually first meaningful line or from document title)
-    let title = "Recipe";
-    if (lines.length > 0) {
-      const firstLine = lines[0].trim();
-      if (
-        firstLine.length < 100 &&
-        !firstLine.toLowerCase().includes("ingredient")
-      ) {
-        title = firstLine;
-      }
-    }
-
-    const ingredients = [];
-    const instructions = [];
-    let currentSection = null;
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-      const lowerLine = line.toLowerCase();
-
-      // Skip very short lines or UI elements
-      if (
-        line.length < 3 ||
-        /^(pin|share|tweet|save|print|jump to recipe|▢)$/i.test(line)
-      ) {
-        continue;
-      }
-
-      // Detect section headers
-      if (/^(ingredients?|what you('ll)? need):?$/i.test(lowerLine)) {
-        currentSection = "ingredients";
-        continue;
-      } else if (
-        /^(instructions?|directions?|steps?|method|how to make|preparation):?$/i.test(
-          lowerLine,
-        )
-      ) {
-        currentSection = "instructions";
-        continue;
-      }
-
-      // Skip metadata lines
-      if (
-        /^(prep time|cook time|total time|servings?|yield|author|recipe by)/i.test(
-          lowerLine,
-        )
-      ) {
-        continue;
-      }
-
-      // Detect ingredients by pattern
-      const hasQuantity =
-        /^(\d+\/?\d*|\d*\.?\d+)\s*(cup|cups|tsp|tbsp|tablespoon|teaspoon|pound|lb|oz|ounce|gram|g|kg|ml|liter|l|clove|cloves|inch|piece|can|package)\b/i.test(
-          line,
-        );
-      const startsWithDash = /^[-•*]\s+/.test(line);
-      const looksLikeIngredient =
-        hasQuantity || (startsWithDash && currentSection === "ingredients");
-
-      if (
-        currentSection === "ingredients" ||
-        (looksLikeIngredient && currentSection !== "instructions")
-      ) {
-        // Clean up ingredient line
-        let cleaned = line.replace(/^[-•*▢]\s*/, "").trim();
-        if (cleaned && cleaned.length > 2 && cleaned.length < 200) {
-          ingredients.push(cleaned);
-        }
-        currentSection = "ingredients";
-        continue;
-      }
-
-      // Detect instructions by pattern
-      const startsWithNumber = /^(\d+[\.\)]\s+)/.test(line);
-      const looksLikeStep =
-        startsWithNumber ||
-        (currentSection === "instructions" && line.length > 20);
-
-      if (looksLikeStep) {
-        let cleaned = line.replace(/^(\d+[\.\)]\s+)/, "").trim();
-        if (cleaned && cleaned.length > 10 && cleaned.length < 1000) {
-          instructions.push(cleaned);
-        }
-        currentSection = "instructions";
-      }
-    }
-
-    // Build output
-    let result = `# ${title}\n\n`;
-
-    if (ingredients.length > 0) {
-      result +=
-        "## Ingredients\n| Amount | Ingredient |\n|--------|------------|\n";
-      ingredients.forEach((ing) => {
-        const parsed = this.parseIngredient(ing);
-        result += `| ${parsed.amount} | ${parsed.ingredient} |\n`;
-      });
-      result += "\n";
-    } else {
-      return "No clear recipe found. Please ensure you're on a recipe page and try again.";
-    }
-
-    if (instructions.length > 0) {
-      result += "## Instructions\n";
-      instructions.forEach((inst, i) => {
-        result += `${i + 1}. ${inst}\n`;
-      });
-    } else {
-      result +=
-        "## Instructions\n_Instructions not found in fallback extraction. Please try the AI extraction._\n";
-    }
-
-    return result;
-  }
-
-  parseIngredient(ingredientLine) {
-    // Convert fraction symbols to numeric fractions
-    let normalized = ingredientLine
-      .replace(/½/g, "1/2")
-      .replace(/⅓/g, "1/3")
-      .replace(/⅔/g, "2/3")
-      .replace(/¼/g, "1/4")
-      .replace(/¾/g, "3/4")
-      .replace(/⅛/g, "1/8")
-      .replace(/⅜/g, "3/8")
-      .replace(/⅝/g, "5/8")
-      .replace(/⅞/g, "7/8");
-
-    // Try to separate amount from ingredient
-    // Pattern: quantity unit ingredient
-    const match = normalized.match(
-      /^([\d\/\.\s]+(?:cup|cups|tsp|tbsp|tablespoon|teaspoon|pound|lb|oz|ounce|gram|g|kg|ml|liter|l|clove|cloves|inch|piece|can|package)s?)\s+(.+)$/i,
-    );
-
-    if (match) {
-      let ingredient = match[2].trim();
-      // Remove leading articles
-      ingredient = ingredient.replace(/^(a|an|the)\s+/i, "");
-      return {
-        amount: match[1].trim(),
-        ingredient: ingredient,
-      };
-    }
-
-    // Try simpler pattern: number/fraction followed by ingredient
-    const simpleMatch = normalized.match(
-      /^([\d\/\.\s]+(?:to\s+[\d\/\.\s]+)?)\s+(.+)$/,
-    );
-    if (simpleMatch && simpleMatch[1].length < 15) {
-      let ingredient = simpleMatch[2].trim();
-      // Remove leading articles
-      ingredient = ingredient.replace(/^(a|an|the)\s+/i, "");
-      return {
-        amount: simpleMatch[1].trim(),
-        ingredient: ingredient,
-      };
-    }
-
-    // Handle "a pinch", "a dash", etc.
-    const articleMatch = normalized.match(
-      /^(a|an)\s+(pinch|dash|handful|sprig|bunch)\s+(?:of\s+)?(.+)$/i,
-    );
-    if (articleMatch) {
-      return {
-        amount: `1 ${articleMatch[2]}`,
-        ingredient: articleMatch[3].trim(),
-      };
-    }
-
-    // Can't parse, return as-is
-    return {
-      amount: "-",
-      ingredient: ingredientLine,
-    };
-  }
-
-  parsePreformattedRecipe(content) {
-    // Parse content that's already formatted with labels
-    const sections = {
-      title: "",
-      ingredients: [],
-      instructions: [],
-    };
-
-    const lines = content.split("\n");
-    let currentSection = null;
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-
-      if (trimmed.startsWith("RECIPE TITLE:")) {
-        sections.title = trimmed.replace("RECIPE TITLE:", "").trim();
-      } else if (trimmed === "INGREDIENTS:") {
-        currentSection = "ingredients";
-      } else if (trimmed === "INSTRUCTIONS:") {
-        currentSection = "instructions";
-      } else if (trimmed.startsWith("DESCRIPTION:")) {
-        currentSection = null;
-      } else if (currentSection === "ingredients" && trimmed.startsWith("-")) {
-        sections.ingredients.push(trimmed.substring(1).trim());
-      } else if (currentSection === "instructions" && /^\d+\./.test(trimmed)) {
-        sections.instructions.push(trimmed.replace(/^\d+\.\s*/, ""));
-      }
-    }
-
-    let result = `# ${sections.title || "Recipe"}\n\n`;
-
-    if (sections.ingredients.length > 0) {
-      result +=
-        "## Ingredients\n| Amount | Ingredient |\n|--------|------------|\n";
-      sections.ingredients.forEach((ing) => {
-        const parsed = this.parseIngredient(ing);
-        result += `| ${parsed.amount} | ${parsed.ingredient} |\n`;
-      });
-      result += "\n";
-    }
-
-    if (sections.instructions.length > 0) {
-      result += "## Instructions\n";
-      sections.instructions.forEach((inst, i) => {
-        result += `${i + 1}. ${inst}\n`;
-      });
-    }
-
-    return result;
+    // Simple fallback if LLM is not available
+    // Just return the raw content with basic formatting
+    return `# Recipe (Fallback Mode)\n\n_LLM processing failed. Below is the raw extracted content:_\n\n${content}\n\n---\n_Please check your LLM settings and API key, or try Chrome Built-in AI if available._`;
   }
 
   async copyToClipboard() {
